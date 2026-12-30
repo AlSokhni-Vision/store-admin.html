@@ -279,7 +279,7 @@
     <div id="storeLockCard" class="panel" style="max-width:500px; margin:0 auto 16px;">
       <h3 style="margin:0 0 8px; color:var(--gold-light);">🔐 دخول إدارة المتجر</h3>
       <p style="margin:0 0 12px; font-size:12.5px; color:var(--muted);">
-        أدخل بطاقة/رمز المدير أو امسح رمز البطاقة بالكاميرا للوصول إلى إدارة المتجر. (إذا لم يكن هناك أي مدير مسجّل بعد في المحاسبة، يفتح القسم تلقائياً).
+        أدخل بطاقة/رمز المدير أو امسح باركود البطاقة بالكاميرا للوصول إلى إدارة المتجر. (إذا لم يكن هناك أي مدير مسجّل بعد في المحاسبة، يفتح القسم تلقائياً).
       </p>
       <div class="row-flex">
         <input id="storeAuthCardInput" type="password" placeholder="بطاقة / رمز المدير" style="flex:1; min-width:160px;" onkeydown="if(event.key==='Enter') window.unlockStoreAdmin()" />
@@ -290,7 +290,7 @@
       <div id="cardCameraBox" class="cam-box">
         <video id="cardCameraVideo" class="cam-video" playsinline muted autoplay></video>
         <div id="cardCameraStatus" style="font-size:11.5px; color:var(--muted); margin-top:8px;">
-          وجّه الكاميرا نحو رمز بطاقة المدير ليتم التعرف عليه تلقائياً.
+          وجّه الكاميرا نحو باركود بطاقة المدير لقراءته تلقائياً.
         </div>
         <div class="row-flex" style="margin-top:8px;">
           <button type="button" class="btn btn-danger" onclick="window.stopCardCameraScan()">إيقاف الكاميرا</button>
@@ -491,6 +491,8 @@
     let isSavingOrder = false;
     let cardCameraStream = null;
     let cardScanLoopId = null;
+    let zxingControls = null;
+    let lastRejectedScan = "";
 
     let storeSettings = {
       storeName: "AlSokhni.Vision Store",
@@ -610,7 +612,10 @@
         syncAccess();
         return true;
       }
-      showAlert("storeLockAlert", `تمت قراءة الرمز (${clean}) ولكن لم يطابق بطاقة مدير فعّالة.`, true);
+      if (clean !== lastRejectedScan) {
+        lastRejectedScan = clean;
+        showAlert("storeLockAlert", `تمت قراءة الرمز (${clean}) ولكن لم يطابق بطاقة مدير فعّالة.`, true);
+      }
       return false;
     }
 
@@ -619,20 +624,55 @@
         cancelAnimationFrame(cardScanLoopId);
         cardScanLoopId = null;
       }
+      if (zxingControls) {
+        try {
+          zxingControls.stop();
+        } catch (_) {}
+        zxingControls = null;
+      }
       if (cardCameraStream) {
         cardCameraStream.getTracks().forEach((t) => t.stop());
         cardCameraStream = null;
       }
       const video = document.getElementById("cardCameraVideo");
-      if (video) video.srcObject = null;
+      if (video) {
+        try { video.pause(); } catch (_) {}
+        video.srcObject = null;
+      }
       const box = document.getElementById("cardCameraBox");
       if (box) box.classList.remove("show");
     };
+
+    async function startZxingFallback(video, statusEl) {
+      try {
+        const mod = await import("https://esm.sh/@zxing/browser@0.1.5");
+        const reader = new mod.BrowserMultiFormatReader();
+        statusEl.textContent = "المسح نشط (ZXing) — وجّه الكاميرا نحو باركود بطاقة المدير.";
+        zxingControls = await reader.decodeFromVideoDevice(
+          undefined,
+          video,
+          (result, _err, controls) => {
+            if (controls && !zxingControls) {
+              zxingControls = controls;
+            }
+            const txt = result?.getText?.() || "";
+            if (txt) {
+              applyScannedCardCode(txt);
+            }
+          }
+        );
+      } catch (err) {
+        statusEl.textContent = "تعذر تشغيل قارئ الباركود؛ أدخل الرمز يدوياً في الحقل.";
+        showAlert("storeLockAlert", `تعذر تفعيل قارئ الباركود: ${err?.message || "تحقق من الاتصال أو الكاميرا"}`, true);
+      }
+    }
 
     window.startCardCameraScan = async function () {
       const box = document.getElementById("cardCameraBox");
       const video = document.getElementById("cardCameraVideo");
       const statusEl = document.getElementById("cardCameraStatus");
+
+      lastRejectedScan = "";
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         showAlert("storeLockAlert", "الكاميرا غير مدعومة في هذا المتصفح أو تتطلب اتصالاً آمناً HTTPS.", true);
@@ -641,33 +681,33 @@
 
       window.stopCardCameraScan();
       box.classList.add("show");
-      statusEl.textContent = "جاري تشغيل الكاميرا...";
+      statusEl.textContent = "جاري تشغيل الكاميرا وقارئ الباركود...";
 
       try {
         cardCameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
           audio: false
         });
         video.srcObject = cardCameraStream;
         await video.play();
 
-        const hasDetector = typeof window.BarcodeDetector === "function";
-        let detector = null;
-        if (hasDetector) {
+        if (typeof window.BarcodeDetector === "function") {
+          let detector = null;
           try {
             detector = new window.BarcodeDetector({
-              formats: ["qr_code", "code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "data_matrix", "codabar", "itf"]
+              formats: ["qr_code", "code_128", "code_39", "code_93", "ean_13", "ean_8", "upc_a", "upc_e", "data_matrix", "codabar", "itf"]
             });
           } catch (_) {
             detector = new window.BarcodeDetector();
           }
-        }
 
-        statusEl.textContent = detector
-          ? "وجّه الكاميرا نحو رمز بطاقة المدير للمسح التلقائي."
-          : "الكاميرا تعمل؛ هذا المتصفح لا يدعم القراءة التلقائية للباركود، أدخل الرمز يدوياً أو جرب متصفحاً آخر.";
+          statusEl.textContent = "المسح نشط — وجّه الكاميرا نحو باركود بطاقة المدير.";
+          let noHitFrames = 0;
 
-        if (detector) {
           const scanTick = async () => {
             if (!cardCameraStream || video.readyState < 2) {
               cardScanLoopId = requestAnimationFrame(scanTick);
@@ -675,16 +715,32 @@
             }
             try {
               const codes = await detector.detect(video);
-              if (codes && codes.length > 0) {
-                const detectedValue = codes[0].rawValue || "";
-                if (detectedValue && applyScannedCardCode(detectedValue)) {
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                noHitFrames = 0;
+                if (applyScannedCardCode(codes[0].rawValue)) {
                   return;
                 }
+              } else {
+                noHitFrames += 1;
               }
-            } catch (_) {}
+            } catch (_) {
+              noHitFrames += 1;
+            }
+
+            if (noHitFrames >= 120 && !zxingControls) {
+              if (cardScanLoopId) {
+                cancelAnimationFrame(cardScanLoopId);
+                cardScanLoopId = null;
+              }
+              await startZxingFallback(video, statusEl);
+              return;
+            }
+
             cardScanLoopId = requestAnimationFrame(scanTick);
           };
           cardScanLoopId = requestAnimationFrame(scanTick);
+        } else {
+          await startZxingFallback(video, statusEl);
         }
       } catch (err) {
         statusEl.textContent = "تعذر تشغيل الكاميرا.";
