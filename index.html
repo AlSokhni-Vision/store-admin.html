@@ -131,6 +131,24 @@
       border: 1px solid rgba(34, 197, 94, 0.4);
     }
 
+    .cam-box {
+      display: none;
+      margin-top: 10px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .cam-box.show { display: block; }
+    .cam-video {
+      width: 100%;
+      max-height: 240px;
+      border-radius: 10px;
+      background: #000;
+      object-fit: cover;
+      display: block;
+    }
+
     .img-upload-row {
       display: flex;
       gap: 10px;
@@ -258,15 +276,27 @@
       </div>
     </header>
 
-    <div id="storeLockCard" class="panel" style="max-width:480px; margin:0 auto 16px;">
+    <div id="storeLockCard" class="panel" style="max-width:500px; margin:0 auto 16px;">
       <h3 style="margin:0 0 8px; color:var(--gold-light);">🔐 دخول إدارة المتجر</h3>
       <p style="margin:0 0 12px; font-size:12.5px; color:var(--muted);">
-        أدخل بطاقة/رمز المدير للوصول إلى إدارة المتجر. (إذا لم يكن هناك أي مدير مسجّل بعد في المحاسبة، يفتح القسم تلقائياً).
+        أدخل بطاقة/رمز المدير أو امسح رمز البطاقة بالكاميرا للوصول إلى إدارة المتجر. (إذا لم يكن هناك أي مدير مسجّل بعد في المحاسبة، يفتح القسم تلقائياً).
       </p>
       <div class="row-flex">
-        <input id="storeAuthCardInput" type="password" placeholder="بطاقة / رمز المدير" style="flex:1;" onkeydown="if(event.key==='Enter') window.unlockStoreAdmin()" />
+        <input id="storeAuthCardInput" type="password" placeholder="بطاقة / رمز المدير" style="flex:1; min-width:160px;" onkeydown="if(event.key==='Enter') window.unlockStoreAdmin()" />
+        <button type="button" class="btn btn-soft" onclick="window.startCardCameraScan()">📷 مسح بالكاميرا</button>
         <button type="button" class="btn btn-gold" onclick="window.unlockStoreAdmin()">دخول</button>
       </div>
+
+      <div id="cardCameraBox" class="cam-box">
+        <video id="cardCameraVideo" class="cam-video" playsinline muted autoplay></video>
+        <div id="cardCameraStatus" style="font-size:11.5px; color:var(--muted); margin-top:8px;">
+          وجّه الكاميرا نحو رمز بطاقة المدير ليتم التعرف عليه تلقائياً.
+        </div>
+        <div class="row-flex" style="margin-top:8px;">
+          <button type="button" class="btn btn-danger" onclick="window.stopCardCameraScan()">إيقاف الكاميرا</button>
+        </div>
+      </div>
+
       <div id="storeLockAlert" class="alert-box"></div>
     </div>
 
@@ -447,6 +477,8 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
+    const SESSION_AUTH_KEY = "alsokhni_store_admin_session_v1";
+
     let products = [];
     let catalogMeta = {};
     let managers = [];
@@ -457,6 +489,8 @@
     let isSavingSettings = false;
     let isSavingCatalog = false;
     let isSavingOrder = false;
+    let cardCameraStream = null;
+    let cardScanLoopId = null;
 
     let storeSettings = {
       storeName: "AlSokhni.Vision Store",
@@ -465,6 +499,32 @@
       isOpen: true,
       introMessage: "مرحباً، أود تأكيد الطلب التالي من المتجر:"
     };
+
+    function readSessionAuth() {
+      try {
+        const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function writeSessionAuth(managerName, code) {
+      try {
+        sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify({
+          unlocked: true,
+          managerName: managerName || "مدير",
+          code: String(code || "").trim()
+        }));
+      } catch (_) {}
+    }
+
+    function clearSessionAuth() {
+      try {
+        sessionStorage.removeItem(SESSION_AUTH_KEY);
+      } catch (_) {}
+    }
 
     function getManagerCode(m) {
       return String(m.cardCode ?? m.card ?? m.code ?? m.pin ?? "").trim();
@@ -484,6 +544,20 @@
       return found ? { ok: true, name: found.name || getManagerCode(found) } : { ok: false, name: "" };
     }
 
+    function restoreSessionIfValid() {
+      if (!hasRegisteredManagers()) return false;
+      const saved = readSessionAuth();
+      if (!saved || !saved.unlocked) return false;
+      const auth = authorizeManager(saved.code);
+      if (auth.ok) {
+        unlocked = true;
+        activeManager = auth.name || saved.managerName || "مدير";
+        return true;
+      }
+      clearSessionAuth();
+      return false;
+    }
+
     function syncAccess() {
       const lockCard = document.getElementById("storeLockCard");
       const workspace = document.getElementById("storeWorkspace");
@@ -491,6 +565,7 @@
       const badge = document.getElementById("storeManagerBadge");
 
       if (!hasRegisteredManagers()) {
+        window.stopCardCameraScan();
         unlocked = true;
         activeManager = "إعداد أولي";
         lockCard.style.display = "none";
@@ -498,21 +573,124 @@
         lockBtn.style.display = "none";
         badge.textContent = "لا يوجد مدير مسجّل بعد — الدخول مفتوح مؤقتاً";
       } else {
+        if (!unlocked) {
+          restoreSessionIfValid();
+        }
         lockCard.style.display = unlocked ? "none" : "block";
         workspace.style.display = unlocked ? "block" : "none";
         lockBtn.style.display = unlocked ? "inline-flex" : "none";
         if (unlocked) {
+          window.stopCardCameraScan();
           badge.textContent = `مدير الجلسة: ${activeManager}`;
         }
       }
     }
 
+    restoreSessionIfValid();
     syncAccess();
     setTimeout(() => {
       if (!managersLoaded && !hasRegisteredManagers()) {
         syncAccess();
       }
     }, 1200);
+
+    function applyScannedCardCode(rawCode) {
+      const clean = String(rawCode || "").trim();
+      if (!clean) return false;
+      const input = document.getElementById("storeAuthCardInput");
+      input.value = clean;
+      const auth = authorizeManager(clean);
+      if (auth.ok) {
+        window.stopCardCameraScan();
+        clearAlert("storeLockAlert");
+        unlocked = true;
+        activeManager = auth.name;
+        writeSessionAuth(auth.name, clean);
+        input.value = "";
+        syncAccess();
+        return true;
+      }
+      showAlert("storeLockAlert", `تمت قراءة الرمز (${clean}) ولكن لم يطابق بطاقة مدير فعّالة.`, true);
+      return false;
+    }
+
+    window.stopCardCameraScan = function () {
+      if (cardScanLoopId) {
+        cancelAnimationFrame(cardScanLoopId);
+        cardScanLoopId = null;
+      }
+      if (cardCameraStream) {
+        cardCameraStream.getTracks().forEach((t) => t.stop());
+        cardCameraStream = null;
+      }
+      const video = document.getElementById("cardCameraVideo");
+      if (video) video.srcObject = null;
+      const box = document.getElementById("cardCameraBox");
+      if (box) box.classList.remove("show");
+    };
+
+    window.startCardCameraScan = async function () {
+      const box = document.getElementById("cardCameraBox");
+      const video = document.getElementById("cardCameraVideo");
+      const statusEl = document.getElementById("cardCameraStatus");
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showAlert("storeLockAlert", "الكاميرا غير مدعومة في هذا المتصفح أو تتطلب اتصالاً آمناً HTTPS.", true);
+        return;
+      }
+
+      window.stopCardCameraScan();
+      box.classList.add("show");
+      statusEl.textContent = "جاري تشغيل الكاميرا...";
+
+      try {
+        cardCameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        video.srcObject = cardCameraStream;
+        await video.play();
+
+        const hasDetector = typeof window.BarcodeDetector === "function";
+        let detector = null;
+        if (hasDetector) {
+          try {
+            detector = new window.BarcodeDetector({
+              formats: ["qr_code", "code_128", "code_39", "ean_13", "ean_8", "upc_a", "upc_e", "data_matrix", "codabar", "itf"]
+            });
+          } catch (_) {
+            detector = new window.BarcodeDetector();
+          }
+        }
+
+        statusEl.textContent = detector
+          ? "وجّه الكاميرا نحو رمز بطاقة المدير للمسح التلقائي."
+          : "الكاميرا تعمل؛ هذا المتصفح لا يدعم القراءة التلقائية للباركود، أدخل الرمز يدوياً أو جرب متصفحاً آخر.";
+
+        if (detector) {
+          const scanTick = async () => {
+            if (!cardCameraStream || video.readyState < 2) {
+              cardScanLoopId = requestAnimationFrame(scanTick);
+              return;
+            }
+            try {
+              const codes = await detector.detect(video);
+              if (codes && codes.length > 0) {
+                const detectedValue = codes[0].rawValue || "";
+                if (detectedValue && applyScannedCardCode(detectedValue)) {
+                  return;
+                }
+              }
+            } catch (_) {}
+            cardScanLoopId = requestAnimationFrame(scanTick);
+          };
+          cardScanLoopId = requestAnimationFrame(scanTick);
+        }
+      } catch (err) {
+        statusEl.textContent = "تعذر تشغيل الكاميرا.";
+        showAlert("storeLockAlert", `تعذر الوصول للكاميرا: ${err?.message || "تحقق من الإذن"}`, true);
+      }
+    };
 
     window.unlockStoreAdmin = function () {
       if (!hasRegisteredManagers()) {
@@ -527,14 +705,17 @@
         showAlert("storeLockAlert", "بطاقة/رمز المدير غير صحيحة.", true);
         return;
       }
+      window.stopCardCameraScan();
       clearAlert("storeLockAlert");
       unlocked = true;
       activeManager = auth.name;
+      writeSessionAuth(auth.name, code);
       document.getElementById("storeAuthCardInput").value = "";
       syncAccess();
     };
 
     window.lockStoreAdmin = function () {
+      clearSessionAuth();
       if (!hasRegisteredManagers()) return;
       unlocked = false;
       activeManager = "";
