@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlSokhni.Vision — إدارة المتجر الإلكتروني</title>
+  <style>
+    :root {
+      --bg: #060b14;
+      --card: #0e1a2e;
+      --soft: #152540;
+      --gold: #eab308;
+      --gold-light: #fde047;
+      --gold-dark: #b45309;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(234, 179, 8, 0.32);
+      --danger: #ef4444;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(29, 78, 216, 0.22) 0%, transparent 50%),
+        linear-gradient(180deg, #091222 0%, var(--bg) 100%);
+      color: var(--text);
+      padding: 12px 16px;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1460px; margin: 0 auto; }
+
+    .rotate-hint {
+      display: none;
+      background: rgba(234, 179, 8, 0.14);
+      border: 1px solid var(--border);
+      color: var(--gold-light);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    @media (max-width: 768px) and (orientation: portrait) {
+      .rotate-hint { display: block; }
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 16px;
+      margin-bottom: 14px;
+    }
+    .brand-row { display: flex; align-items: center; gap: 10px; }
+    .brand-row img {
+      width: 42px;
+      height: 42px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 780px) {
+      .grid-main { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .row-flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, select, textarea {
+      background: var(--soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    textarea { min-height: 68px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold-light); }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn-gold {
+      background: linear-gradient(135deg, var(--gold-light), var(--gold-dark));
+      color: #060b14;
+    }
+    .btn-soft {
+      background: var(--soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    .btn-ok {
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td {
+      padding: 8px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: right;
+      vertical-align: middle;
+    }
+    th { color: var(--gold-light); font-weight: 800; }
+
+    .alert-box {
+      padding: 9px 12px;
+      border-radius: 11px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-top: 8px;
+      display: none;
+    }
+    .alert-err {
+      display: block;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    .alert-ok {
+      display: block;
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .stat-card {
+      background: var(--soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .stat-val { font-size: 15px; font-weight: 900; color: var(--gold-light); }
+
+    .badge-ok {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .badge-warn {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: rgba(234, 179, 8, 0.18);
+      color: var(--gold-light);
+      border: 1px solid rgba(234, 179, 8, 0.4);
+    }
+    .badge-off {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    .note-box {
+      background: rgba(234, 179, 8, 0.08);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      color: var(--gold-light);
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="rotate-hint">
+      📱 يُفضّل استخدام الشاشة بالوضع الأفقي (Landscape) للحصول على عرض كامل للجداول وأدوات الإدارة.
+    </div>
+
+    <header class="topbar">
+      <div class="brand-row">
+        <img src="./logo.jpg" alt="AlSokhni.Vision" onerror="this.style.display='none'" />
+        <div>
+          <div style="font-weight:900; font-size:15px; color:var(--gold-light);">AlSokhni.Vision — إدارة المتجر الإلكتروني</div>
+          <div style="font-size:11.5px; color:var(--muted);">متابعة عرض المتجر وطلبات الواتساب دون خصم تلقائي من المخزون</div>
+        </div>
+      </div>
+
+      <div class="row-flex">
+        <a href="./index.html" class="btn btn-soft">🧾 الانتقال للكاشير والمحاسبة</a>
+        <button type="button" id="lockStoreAdminBtn" class="btn btn-danger" style="display:none;" onclick="window.lockStoreAdmin()">قفل الإدارة</button>
+      </div>
+    </header>
+
+    <!-- بطاقة الدخول -->
+    <div id="storeLockCard" class="panel" style="max-width:480px; margin:0 auto 16px;">
+      <h3 style="margin:0 0 8px; color:var(--gold-light);">🔐 دخول إدارة المتجر</h3>
+      <p style="margin:0 0 12px; font-size:12.5px; color:var(--muted);">
+        أدخل بطاقة/رمز المدير للوصول إلى إدارة المتجر. (إذا لم يكن هناك أي مدير مسجّل بعد في المحاسبة، يفتح القسم تلقائياً).
+      </p>
+      <div class="row-flex">
+        <input id="storeAuthCardInput" type="password" placeholder="بطاقة / رمز المدير" style="flex:1;" onkeydown="if(event.key==='Enter') window.unlockStoreAdmin()" />
+        <button type="button" class="btn btn-gold" onclick="window.unlockStoreAdmin()">دخول</button>
+      </div>
+      <div id="storeLockAlert" class="alert-box"></div>
+    </div>
+
+    <!-- مساحة عمل إدارة المتجر -->
+    <section id="storeWorkspace" style="display:none;">
+      <div class="note-box">
+        ℹ️ <strong>قاعدة التشغيل المعتمدة:</strong> طلبات المتجر التي تتحول إلى واتساب لا تخصم أي كمية من المخزون ولا تُنشئ فاتورة تلقائياً؛ عند تأكيد الطلب مع الزبون يتم إدخاله عبر <strong>الكاشير</strong> كعملية بيع عادية داخل المحل.
+      </div>
+
+      <div class="panel">
+        <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
+          <strong id="storeManagerBadge" style="color:#86efac; font-size:12.5px;">إدارة المتجر نشطة</strong>
+          <span style="font-size:11.5px; color:var(--muted);">متصل بـ Firebase Firestore</span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">إجمالي أصناف المخزون</div>
+            <div id="stTotalProducts" class="stat-val">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">المعروض في المتجر</div>
+            <div id="stVisibleProducts" class="stat-val" style="color:#86efac;">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">طلبات بانتظار التأكيد</div>
+            <div id="stPendingOrders" class="stat-val">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">طلبات مُدخلة للكاشير</div>
+            <div id="stSentToPosOrders" class="stat-val" style="color:#86efac;">0</div>
+          </div>
+        </div>
+        <div id="storeGlobalAlert" class="alert-box"></div>
+      </div>
+
+      <div class="grid-main">
+        <!-- العمود الأيمن: إعدادات المتجر والواتساب + منتجات المتجر -->
+        <div>
+          <div class="panel">
+            <h3 style="margin:0 0 10px; font-size:14px; color:var(--gold-light);">📲 إعدادات المتجر والواتساب</h3>
+            <div class="row-flex" style="margin-bottom:8px;">
+              <input id="storeNameInput" type="text" placeholder="اسم المتجر" style="flex:1; min-width:160px;" />
+              <input id="storeWhatsappInput" type="text" placeholder="رقم الواتساب (مثال: 963900000000)" style="flex:1; min-width:180px;" />
+            </div>
+            <div class="row-flex" style="margin-bottom:8px;">
+              <input id="storeCurrencyLabelInput" type="text" placeholder="رمز العملة للعرض (مثال: USD)" style="width:150px;" />
+              <select id="storeActiveSelect" style="width:160px;">
+                <option value="true">المتجر مفتوح للطلبات</option>
+                <option value="false">المتجر متوقف مؤقتاً</option>
+              </select>
+            </div>
+            <textarea id="storeIntroMsgInput" placeholder="نص بداية رسالة الواتساب عند تأكيد الطلب..." style="width:100%; margin-bottom:8px;"></textarea>
+            <button type="button" class="btn btn-gold" onclick="window.saveStoreSettings()">💾 حفظ إعدادات المتجر</button>
+            <div id="storeSettingsAlert" class="alert-box"></div>
+          </div>
+
+          <div class="panel">
+            <div class="row-flex" style="justify-content:space-between; margin-bottom:8px;">
+              <h3 style="margin:0; font-size:14px; color:var(--gold-light);">🛍️ إدارة عرض المنتجات في المتجر</h3>
+              <input id="storeProdSearchInput" type="text" placeholder="بحث باسم أو باركود..." style="width:170px; padding:6px 9px;" oninput="window.renderStoreCatalog()" />
+            </div>
+            <p style="margin:0 0 10px; font-size:11.5px; color:var(--muted);">
+              الرصيد وسعر البيع يُقرآن من المخزون، ويمكنك من هنا إظهار المنتج أو إخفاؤه في المتجر وتحديد تصنيف وصورة وملحوظة عرض له.
+            </p>
+
+            <div class="panel" style="background:var(--soft); padding:10px; margin-bottom:10px;">
+              <div style="font-size:12px; font-weight:800; color:var(--gold-light); margin-bottom:6px;">
+                تحرير بيانات العرض لمنتج مختار
+              </div>
+              <div class="row-flex" style="margin-bottom:6px;">
+                <input id="editCatalogProdId" type="hidden" />
+                <input id="editCatalogProdName" type="text" placeholder="اختر منتجاً من الجدول بالأسفل" readonly style="flex:1.3; min-width:150px; opacity:0.85;" />
+                <input id="editCatalogCategory" type="text" placeholder="التصنيف (مثال: عروض، إكسسوارات...)" style="flex:1; min-width:130px;" />
+                <select id="editCatalogVisible" style="width:130px;">
+                  <option value="true">ظاهر في المتجر</option>
+                  <option value="false">مخفي عن المتجر</option>
+                </select>
+              </div>
+              <div class="row-flex" style="margin-bottom:6px;">
+                <input id="editCatalogImage" type="text" placeholder="رابط أو مسار صورة المنتج (اختياري)" style="flex:1.4; min-width:160px;" />
+                <input id="editCatalogNote" type="text" placeholder="وصف مختصر للعميل (اختياري)" style="flex:1.4; min-width:160px;" />
+              </div>
+              <button type="button" class="btn btn-ok" onclick="window.saveCatalogItem()">💾 حفظ إعداد المنتج في المتجر</button>
+            </div>
+
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>المنتج</th>
+                    <th>الرصيد</th>
+                    <th>السعر</th>
+                    <th>حالة المتجر</th>
+                    <th>تحكم</th>
+                  </tr>
+                </thead>
+                <tbody id="storeCatalogBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- العمود الأيسر: تسجيل ومتابعة طلبات المتجر لتمريرها للكاشير -->
+        <div>
+          <div class="panel">
+            <h3 style="margin:0 0 8px; font-size:14px; color:var(--gold-light);">📝 تسجيل طلب وارد للمتابعة (دون خصم مخزون)</h3>
+            <p style="margin:0 0 8px; font-size:11.5px; color:var(--muted);">
+              يمكنك هنا لصق أو تسجيل طلب وصل عبر الواتساب لتنظيمه ومتابعته، ثم إدخال أصنافه في <strong>الكاشير</strong> كبيع عادي عند الاعتماد.
+            </p>
+            <div class="row-flex" style="margin-bottom:6px;">
+              <input id="orderCustomerInput" type="text" placeholder="اسم العميل / الهاتف (اختياري)" style="flex:1; min-width:150px;" />
+              <input id="orderTotalInput" type="number" step="0.01" min="0" placeholder="إجمالي الطلب التقريبي" style="width:145px;" />
+            </div>
+            <textarea id="orderSummaryInput" placeholder="اكتب الأصناف والكميات المطلوبة (مثال: منتج أ × 2، منتج ب × 1)..." style="width:100%; margin-bottom:8px;"></textarea>
+            <div class="row-flex">
+              <button type="button" class="btn btn-gold" onclick="window.addStoreOrderLog()">➕ حفظ في سجل المتابعة</button>
+              <button type="button" class="btn btn-soft" onclick="window.openWhatsAppDirect()">💬 فتح واتساب المتجر</button>
+            </div>
+            <div id="orderLogAlert" class="alert-box"></div>
+          </div>
+
+          <div class="panel">
+            <div class="row-flex" style="justify-content:space-between; margin-bottom:8px;">
+              <h3 style="margin:0; font-size:14px; color:var(--gold-light);">📦 سجل طلبات المتجر وتجهيز الكاشير</h3>
+              <select id="orderStatusFilter" onchange="window.renderStoreOrders()" style="padding:6px 9px;">
+                <option value="all">كل الطلبات</option>
+                <option value="pending">بانتظار التأكيد</option>
+                <option value="in_pos">تم إدخاله للكاشير</option>
+                <option value="cancelled">ملغي</option>
+              </select>
+            </div>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>الطلب والوقت</th>
+                    <th>الأصناف والإجمالي</th>
+                    <th>الحالة</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="storeOrdersBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+    import { firebaseConfig } from "./config.js";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    let products = [];
+    let catalogMeta = {};
+    let managers = [];
+    let storeOrders = [];
+    let unlocked = false;
+    let activeManager = "";
+
+    let storeSettings = {
+      storeName: "AlSokhni.Vision Store",
+      whatsappNumber: "",
+      currencyLabel: "USD",
+      isOpen: true,
+      introMessage: "مرحباً، أود تأكيد الطلب التالي من المتجر:"
+    };
+
+    function hasRegisteredManagers() {
+      return managers.some((m) => String(m.cardCode || "").trim() !== "" && m.active !== false);
+    }
+
+    function authorizeManager(code) {
+      if (!hasRegisteredManagers()) {
+        return { ok: true, name: "إعداد أولي (بدون مدير)" };
+      }
+      const clean = String(code || "").trim();
+      if (!clean) return { ok: false, name: "" };
+      const found = managers.find((m) => String(m.cardCode || "").trim() === clean && m.active !== false);
+      return found ? { ok: true, name: found.name || found.cardCode } : { ok: false, name: "" };
+    }
+
+    function syncAccess() {
+      const lockCard = document.getElementById("storeLockCard");
+      const workspace = document.getElementById("storeWorkspace");
+      const lockBtn = document.getElementById("lockStoreAdminBtn");
+      const badge = document.getElementById("storeManagerBadge");
+
+      if (!hasRegisteredManagers()) {
+        unlocked = true;
+        activeManager = "إعداد أولي";
+        lockCard.style.display = "none";
+        workspace.style.display = "block";
+        lockBtn.style.display = "none";
+        badge.textContent = "لا يوجد مدير مسجّل بعد — الدخول مفتوح مؤقتاً";
+      } else {
+        lockCard.style.display = unlocked ? "none" : "block";
+        workspace.style.display = unlocked ? "block" : "none";
+        lockBtn.style.display = unlocked ? "inline-flex" : "none";
+        if (unlocked) {
+          badge.textContent = `مدير الجلسة: ${activeManager}`;
+        }
+      }
+    }
+
+    window.unlockStoreAdmin = function () {
+      if (!hasRegisteredManagers()) {
+        unlocked = true;
+        activeManager = "إعداد أولي";
+        syncAccess();
+        return;
+      }
+      const code = document.getElementById("storeAuthCardInput").value;
+      const auth = authorizeManager(code);
+      if (!auth.ok) {
+        showAlert("storeLockAlert", "بطاقة/رمز المدير غير صحيحة.", true);
+        return;
+      }
+      clearAlert("storeLockAlert");
+      unlocked = true;
+      activeManager = auth.name;
+      document.getElementById("storeAuthCardInput").value = "";
+      syncAccess();
+    };
+
+    window.lockStoreAdmin = function () {
+      if (!hasRegisteredManagers()) return;
+      unlocked = false;
+      activeManager = "";
+      syncAccess();
+    };
+
+    function showAlert(id, msg, isErr = true) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `alert-box ${isErr ? "alert-err" : "alert-ok"}`;
+    }
+
+    function clearAlert(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = "";
+      el.className = "alert-box";
+    }
+
+    function fmtMoney(val) {
+      const n = Number(val || 0);
+      return `${n.toFixed(2)} ${storeSettings.currencyLabel || "USD"}`;
+    }
+
+    function formatNow() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} - ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function refreshSettingsForm() {
+      document.getElementById("storeNameInput").value = storeSettings.storeName || "";
+      document.getElementById("storeWhatsappInput").value = storeSettings.whatsappNumber || "";
+      document.getElementById("storeCurrencyLabelInput").value = storeSettings.currencyLabel || "USD";
+      document.getElementById("storeActiveSelect").value = storeSettings.isOpen !== false ? "true" : "false";
+      document.getElementById("storeIntroMsgInput").value = storeSettings.introMessage || "";
+    }
+
+    window.saveStoreSettings = async function () {
+      if (!unlocked) return;
+      const storeName = (document.getElementById("storeNameInput").value || "AlSokhni.Vision Store").trim();
+      const whatsappNumber = (document.getElementById("storeWhatsappInput").value || "").replace(/[^\d]/g, "");
+      const currencyLabel = (document.getElementById("storeCurrencyLabelInput").value || "USD").trim();
+      const isOpen = document.getElementById("storeActiveSelect").value === "true";
+      const introMessage = (document.getElementById("storeIntroMsgInput").value || "").trim();
+
+      try {
+        await setDoc(doc(db, "store_meta", "settings"), {
+          storeName,
+          whatsappNumber,
+          currencyLabel,
+          isOpen,
+          introMessage,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        showAlert("storeSettingsAlert", "تم حفظ إعدادات المتجر والواتساب بنجاح.", false);
+      } catch (err) {
+        showAlert("storeSettingsAlert", `تعذر الحفظ: ${err.message}`, true);
+      }
+    };
+
+    window.openWhatsAppDirect = function () {
+      const cleanPhone = String(storeSettings.whatsappNumber || "").replace(/[^\d]/g, "");
+      const text = encodeURIComponent(storeSettings.introMessage || "مرحباً");
+      const url = cleanPhone
+        ? `https://wa.me/${cleanPhone}?text=${text}`
+        : `https://wa.me/?text=${text}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    };
+
+    window.selectProductForCatalog = function (prodId) {
+      const p = products.find((x) => x.id === prodId);
+      if (!p) return;
+      const meta = catalogMeta[prodId] || {};
+      document.getElementById("editCatalogProdId").value = prodId;
+      document.getElementById("editCatalogProdName").value = `${p.name} (${p.barcode || prodId})`;
+      document.getElementById("editCatalogCategory").value = meta.category || "";
+      document.getElementById("editCatalogVisible").value = meta.visible !== false ? "true" : "false";
+      document.getElementById("editCatalogImage").value = meta.imageUrl || "";
+      document.getElementById("editCatalogNote").value = meta.note || "";
+    };
+
+    window.toggleCatalogVisibility = async function (prodId) {
+      if (!unlocked) return;
+      const currentVisible = (catalogMeta[prodId]?.visible) !== false;
+      try {
+        await setDoc(doc(db, "store_catalog", prodId), {
+          visible: !currentVisible,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (err) {
+        showAlert("storeGlobalAlert", `تعذر تحديث حالة العرض: ${err.message}`, true);
+      }
+    };
+
+    window.saveCatalogItem = async function () {
+      if (!unlocked) return;
+      const prodId = document.getElementById("editCatalogProdId").value.trim();
+      if (!prodId) {
+        showAlert("storeGlobalAlert", "اختر منتجاً أولاً من الجدول بالأسفل.", true);
+        return;
+      }
+      const category = document.getElementById("editCatalogCategory").value.trim();
+      const visible = document.getElementById("editCatalogVisible").value === "true";
+      const imageUrl = document.getElementById("editCatalogImage").value.trim();
+      const note = document.getElementById("editCatalogNote").value.trim();
+
+      try {
+        await setDoc(doc(db, "store_catalog", prodId), {
+          category,
+          visible,
+          imageUrl,
+          note,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        showAlert("storeGlobalAlert", "تم حفظ إعدادات المنتج في المتجر دون تعديل رصيد المخزون.", false);
+      } catch (err) {
+        showAlert("storeGlobalAlert", `تعذر الحفظ: ${err.message}`, true);
+      }
+    };
+
+    window.addStoreOrderLog = async function () {
+      if (!unlocked) return;
+      const customer = document.getElementById("orderCustomerInput").value.trim();
+      const totalApprox = Number(document.getElementById("orderTotalInput").value || 0);
+      const summary = document.getElementById("orderSummaryInput").value.trim();
+
+      if (!summary) {
+        showAlert("orderLogAlert", "اكتب تفاصيل الأصناف والكميات المطلوبة أولاً.", true);
+        return;
+      }
+
+      const now = new Date();
+      try {
+        await addDoc(collection(db, "store_orders"), {
+          customer: customer || "عميل واتساب",
+          totalApprox,
+          summary,
+          status: "pending",
+          createdAt: now.toISOString(),
+          timeLabel: formatNow()
+        });
+        document.getElementById("orderCustomerInput").value = "";
+        document.getElementById("orderTotalInput").value = "";
+        document.getElementById("orderSummaryInput").value = "";
+        showAlert("orderLogAlert", "تمت إضافة الطلب إلى سجل المتابعة (لم يُخصم أي شيء من المخزون).", false);
+      } catch (err) {
+        showAlert("orderLogAlert", `تعذر حفظ الطلب: ${err.message}`, true);
+      }
+    };
+
+    window.setOrderStatus = async function (orderId, nextStatus) {
+      if (!unlocked) return;
+      try {
+        await updateDoc(doc(db, "store_orders", orderId), {
+          status: nextStatus,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        showAlert("storeGlobalAlert", `تعذر تحديث حالة الطلب: ${err.message}`, true);
+      }
+    };
+
+    window.copyOrderForPos = function (orderId) {
+      const ord = storeOrders.find((o) => o.id === orderId);
+      if (!ord) return;
+      const text = `طلب متجر (${ord.customer}) - الإجمالي: ${fmtMoney(ord.totalApprox)}\nالأصناف: ${ord.summary}`;
+      navigator.clipboard?.writeText(text).then(() => {
+        showAlert("storeGlobalAlert", "تم نسخ تفاصيل الطلب لإدخالها بسهولة في الكاشير كبيع عادي.", false);
+      }).catch(() => {
+        showAlert("storeGlobalAlert", text, false);
+      });
+    };
+
+    window.deleteStoreOrder = async function (orderId) {
+      if (!unlocked) return;
+      await deleteDoc(doc(db, "store_orders", orderId));
+    };
+
+    function renderStats() {
+      const totalProds = products.length;
+      const visibleProds = products.filter((p) => (catalogMeta[p.id]?.visible) !== false).length;
+      const pendingOrders = storeOrders.filter((o) => (o.status || "pending") === "pending").length;
+      const sentToPos = storeOrders.filter((o) => o.status === "in_pos").length;
+
+      document.getElementById("stTotalProducts").textContent = String(totalProds);
+      document.getElementById("stVisibleProducts").textContent = String(visibleProds);
+      document.getElementById("stPendingOrders").textContent = String(pendingOrders);
+      document.getElementById("stSentToPosOrders").textContent = String(sentToPos);
+    }
+
+    window.renderStoreCatalog = function () {
+      const tbody = document.getElementById("storeCatalogBody");
+      const q = (document.getElementById("storeProdSearchInput")?.value || "").trim().toLowerCase();
+
+      const filtered = products.filter((p) => {
+        if (!q) return true;
+        return String(p.name || "").toLowerCase().includes(q) || String(p.barcode || "").toLowerCase().includes(q);
+      });
+
+      tbody.innerHTML = filtered.map((p) => {
+        const meta = catalogMeta[p.id] || {};
+        const isVisible = meta.visible !== false;
+        const sellPrice = Number(p.sellPrice ?? p.price ?? 0);
+        const qty = Number(p.qty || 0);
+        const badge = isVisible
+          ? `<span class="badge-ok">ظاهر</span>`
+          : `<span class="badge-off">مخفي</span>`;
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:800;">${p.name}</div>
+              <div style="font-size:11px; color:var(--muted);">${p.barcode || "-"} ${meta.category ? `• ${meta.category}` : ""}</div>
+            </td>
+            <td><strong>${qty}</strong></td>
+            <td><strong style="color:var(--gold-light);">${fmtMoney(sellPrice)}</strong></td>
+            <td>${badge}</td>
+            <td>
+              <div class="row-flex" style="gap:4px;">
+                <button type="button" class="btn btn-soft" style="padding:5px 8px;" onclick="window.toggleCatalogVisibility('${p.id}')">
+                  ${isVisible ? "إخفاء" : "إظهار"}
+                </button>
+                <button type="button" class="btn btn-soft" style="padding:5px 8px;" onclick="window.selectProductForCatalog('${p.id}')">تعديل</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="5" style="color:var(--muted);">لا توجد منتجات في المخزون حالياً.</td></tr>`;
+    };
+
+    window.renderStoreOrders = function () {
+      const tbody = document.getElementById("storeOrdersBody");
+      const filter = document.getElementById("orderStatusFilter")?.value || "all";
+
+      const sorted = [...storeOrders]
+        .filter((o) => filter === "all" || (o.status || "pending") === filter)
+        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+
+      tbody.innerHTML = sorted.map((o) => {
+        const st = o.status || "pending";
+        let statusBadge = `<span class="badge-warn">بانتظار التأكيد</span>`;
+        if (st === "in_pos") statusBadge = `<span class="badge-ok">تم إدخاله للكاشير</span>`;
+        if (st === "cancelled") statusBadge = `<span class="badge-off">ملغي</span>`;
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:800;">${o.customer || "عميل"}</div>
+              <div style="font-size:11px; color:var(--muted);">${o.timeLabel || "-"}</div>
+            </td>
+            <td>
+              <div style="font-size:11.5px;">${o.summary || "-"}</div>
+              <div style="color:var(--gold-light); font-weight:800; margin-top:2px;">${fmtMoney(o.totalApprox)}</div>
+            </td>
+            <td>${statusBadge}</td>
+            <td>
+              <div class="row-flex" style="gap:4px;">
+                <button type="button" class="btn btn-soft" style="padding:4px 7px;" onclick="window.copyOrderForPos('${o.id}')">نسخ</button>
+                <button type="button" class="btn btn-ok" style="padding:4px 7px;" onclick="window.setOrderStatus('${o.id}', 'in_pos')">أُدخل للكاشير</button>
+                <button type="button" class="btn btn-danger" style="padding:4px 7px;" onclick="window.deleteStoreOrder('${o.id}')">حذف</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="4" style="color:var(--muted);">لا توجد طلبات مسجلة في المتابعة.</td></tr>`;
+    };
+
+    onSnapshot(doc(db, "store_meta", "settings"), (snap) => {
+      if (snap.exists()) {
+        storeSettings = { ...storeSettings, ...snap.data() };
+      }
+      refreshSettingsForm();
+      window.renderStoreCatalog();
+      window.renderStoreOrders();
+    });
+
+    onSnapshot(collection(db, "accounting_products"), (snap) => {
+      products = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      window.renderStoreCatalog();
+      renderStats();
+    });
+
+    onSnapshot(collection(db, "store_catalog"), (snap) => {
+      const next = {};
+      snap.forEach((d) => { next[d.id] = d.data(); });
+      catalogMeta = next;
+      window.renderStoreCatalog();
+      renderStats();
+    });
+
+    onSnapshot(collection(db, "staff_managers"), (snap) => {
+      managers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      syncAccess();
+    });
+
+    onSnapshot(collection(db, "store_orders"), (snap) => {
+      storeOrders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      window.renderStoreOrders();
+      renderStats();
+    });
+  </script>
+</body>
+</html>
