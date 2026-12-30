@@ -283,7 +283,7 @@
       </p>
       <div class="row-flex">
         <input id="storeAuthCardInput" type="password" placeholder="بطاقة / رمز المدير" style="flex:1; min-width:160px;" onkeydown="if(event.key==='Enter') window.unlockStoreAdmin()" />
-        <button type="button" class="btn btn-soft" onclick="window.startCardCameraScan()">📷 مسح بالكاميرا</button>
+        <button type="button" id="scanCardCamBtn" class="btn btn-soft" onclick="window.startCardCameraScan()">📷 مسح بالكاميرا</button>
         <button type="button" class="btn btn-gold" onclick="window.unlockStoreAdmin()">دخول</button>
       </div>
 
@@ -338,7 +338,7 @@
             <h3 style="margin:0 0 10px; font-size:14px; color:var(--gold-light);">📲 إعدادات المتجر والواتساب</h3>
             <div class="row-flex" style="margin-bottom:8px;">
               <input id="storeNameInput" type="text" placeholder="اسم المتجر" style="flex:1; min-width:160px;" />
-              <input id="storeWhatsappInput" type="text" placeholder="رقم أو يوزر الواتساب (مثال: 963900000000 أو @AlSokhni.Vision)" style="flex:1; min-width:180px;" />
+              <input id="storeWhatsappInput" type="text" placeholder="رقم أو يوزر الواتساب (مثال: 963932683576)" style="flex:1; min-width:180px;" />
             </div>
             <div class="row-flex" style="margin-bottom:8px;">
               <input id="storeCurrencyLabelInput" type="text" placeholder="رمز العملة للعرض (مثال: USD)" style="width:150px;" />
@@ -489,9 +489,11 @@
     let isSavingSettings = false;
     let isSavingCatalog = false;
     let isSavingOrder = false;
+
     let cardCameraStream = null;
     let cardScanLoopId = null;
-    let zxingControls = null;
+    let zxingReader = null;
+    let scanCompleted = false;
     let lastRejectedScan = "";
 
     let storeSettings = {
@@ -596,13 +598,36 @@
       }
     }, 1200);
 
+    function playScanBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(1600, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.13);
+      } catch (_) {}
+    }
+
     function applyScannedCardCode(rawCode) {
+      if (scanCompleted) return true;
       const clean = String(rawCode || "").trim();
       if (!clean) return false;
+
       const input = document.getElementById("storeAuthCardInput");
       input.value = clean;
+
       const auth = authorizeManager(clean);
       if (auth.ok) {
+        scanCompleted = true;
+        playScanBeep();
         window.stopCardCameraScan();
         clearAlert("storeLockAlert");
         unlocked = true;
@@ -612,6 +637,7 @@
         syncAccess();
         return true;
       }
+
       if (clean !== lastRejectedScan) {
         lastRejectedScan = clean;
         showAlert("storeLockAlert", `تمت قراءة الرمز (${clean}) ولكن لم يطابق بطاقة مدير فعّالة.`, true);
@@ -624,47 +650,65 @@
         cancelAnimationFrame(cardScanLoopId);
         cardScanLoopId = null;
       }
-      if (zxingControls) {
+      if (zxingReader) {
         try {
-          zxingControls.stop();
+          zxingReader.reset();
         } catch (_) {}
-        zxingControls = null;
       }
       if (cardCameraStream) {
-        cardCameraStream.getTracks().forEach((t) => t.stop());
+        try {
+          cardCameraStream.getTracks().forEach((t) => t.stop());
+        } catch (_) {}
         cardCameraStream = null;
       }
       const video = document.getElementById("cardCameraVideo");
       if (video) {
-        try { video.pause(); } catch (_) {}
-        video.srcObject = null;
+        try {
+          video.pause();
+          video.srcObject = null;
+        } catch (_) {}
       }
       const box = document.getElementById("cardCameraBox");
       if (box) box.classList.remove("show");
     };
 
-    async function startZxingFallback(video, statusEl) {
+    async function ensureZxingLibrary() {
+      if (zxingReader) return zxingReader;
       try {
-        const mod = await import("https://esm.sh/@zxing/browser@0.1.5");
-        const reader = new mod.BrowserMultiFormatReader();
-        statusEl.textContent = "المسح نشط (ZXing) — وجّه الكاميرا نحو باركود بطاقة المدير.";
-        zxingControls = await reader.decodeFromVideoDevice(
-          undefined,
-          video,
-          (result, _err, controls) => {
-            if (controls && !zxingControls) {
-              zxingControls = controls;
-            }
-            const txt = result?.getText?.() || "";
-            if (txt) {
-              applyScannedCardCode(txt);
-            }
+        const mod = await import("https://esm.sh/@zxing/library@0.21.3");
+        if (mod && mod.BrowserMultiFormatReader) {
+          zxingReader = new mod.BrowserMultiFormatReader();
+          return zxingReader;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    async function detectFrameCode(video, nativeDetector, reader, canvas, ctx) {
+      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return "";
+
+      if (nativeDetector) {
+        try {
+          const results = await nativeDetector.detect(video);
+          if (Array.isArray(results) && results.length > 0 && results[0].rawValue) {
+            return String(results[0].rawValue).trim();
           }
-        );
-      } catch (err) {
-        statusEl.textContent = "تعذر تشغيل قارئ الباركود؛ أدخل الرمز يدوياً في الحقل.";
-        showAlert("storeLockAlert", `تعذر تفعيل قارئ الباركود: ${err?.message || "تحقق من الاتصال أو الكاميرا"}`, true);
+        } catch (_) {}
       }
+
+      if (reader && canvas && ctx) {
+        try {
+          canvas.width = 640;
+          canvas.height = 480;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+          const res = await reader.decodeFromImageUrl(dataUrl);
+          const txt = res && typeof res.getText === "function" ? String(res.getText()).trim() : "";
+          if (txt) return txt;
+        } catch (_) {}
+      }
+
+      return "";
     }
 
     window.startCardCameraScan = async function () {
@@ -672,79 +716,84 @@
       const video = document.getElementById("cardCameraVideo");
       const statusEl = document.getElementById("cardCameraStatus");
 
+      scanCompleted = false;
       lastRejectedScan = "";
+      clearAlert("storeLockAlert");
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showAlert("storeLockAlert", "الكاميرا غير مدعومة في هذا المتصفح أو تتطلب اتصالاً آمناً HTTPS.", true);
+        showAlert("storeLockAlert", "الكاميرا غير مدعومة في هذا المتصفح أو تتطلب فتح الصفحة عبر HTTPS.", true);
         return;
       }
 
       window.stopCardCameraScan();
       box.classList.add("show");
-      statusEl.textContent = "جاري تشغيل الكاميرا وقارئ الباركود...";
+      statusEl.textContent = "جاري تشغيل الكاميرا...";
 
       try {
-        cardCameraStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
-        });
+        try {
+          cardCameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false
+          });
+        } catch (_) {
+          cardCameraStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+          });
+        }
+
         video.srcObject = cardCameraStream;
         await video.play();
 
+        let nativeDetector = null;
         if (typeof window.BarcodeDetector === "function") {
-          let detector = null;
           try {
-            detector = new window.BarcodeDetector({
+            nativeDetector = new window.BarcodeDetector({
               formats: ["qr_code", "code_128", "code_39", "code_93", "ean_13", "ean_8", "upc_a", "upc_e", "data_matrix", "codabar", "itf"]
             });
           } catch (_) {
-            detector = new window.BarcodeDetector();
-          }
-
-          statusEl.textContent = "المسح نشط — وجّه الكاميرا نحو باركود بطاقة المدير.";
-          let noHitFrames = 0;
-
-          const scanTick = async () => {
-            if (!cardCameraStream || video.readyState < 2) {
-              cardScanLoopId = requestAnimationFrame(scanTick);
-              return;
-            }
             try {
-              const codes = await detector.detect(video);
-              if (codes && codes.length > 0 && codes[0].rawValue) {
-                noHitFrames = 0;
-                if (applyScannedCardCode(codes[0].rawValue)) {
+              nativeDetector = new window.BarcodeDetector();
+            } catch (__) {
+              nativeDetector = null;
+            }
+          }
+        }
+
+        const reader = await ensureZxingLibrary();
+        if (!nativeDetector && !reader) {
+          statusEl.textContent = "الكاميرا مفتوحة — يمكنك قراءة البطاقة أو كتابة رمز المدير يدوياً والضغط على دخول.";
+          return;
+        }
+
+        statusEl.textContent = "وجّه الكاميرا نحو باركود بطاقة المدير للقراءة التلقائية...";
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        let busy = false;
+        let lastRun = 0;
+
+        const tick = async (now) => {
+          if (!cardCameraStream || scanCompleted) return;
+          if (!busy && now - lastRun > 220) {
+            busy = true;
+            lastRun = now;
+            try {
+              const codeVal = await detectFrameCode(video, nativeDetector, reader, canvas, ctx);
+              if (codeVal && !scanCompleted) {
+                if (applyScannedCardCode(codeVal)) {
                   return;
                 }
-              } else {
-                noHitFrames += 1;
               }
-            } catch (_) {
-              noHitFrames += 1;
-            }
+            } catch (_) {}
+            busy = false;
+          }
+          cardScanLoopId = requestAnimationFrame(tick);
+        };
 
-            if (noHitFrames >= 120 && !zxingControls) {
-              if (cardScanLoopId) {
-                cancelAnimationFrame(cardScanLoopId);
-                cardScanLoopId = null;
-              }
-              await startZxingFallback(video, statusEl);
-              return;
-            }
-
-            cardScanLoopId = requestAnimationFrame(scanTick);
-          };
-          cardScanLoopId = requestAnimationFrame(scanTick);
-        } else {
-          await startZxingFallback(video, statusEl);
-        }
+        cardScanLoopId = requestAnimationFrame(tick);
       } catch (err) {
         statusEl.textContent = "تعذر تشغيل الكاميرا.";
-        showAlert("storeLockAlert", `تعذر الوصول للكاميرا: ${err?.message || "تحقق من الإذن"}`, true);
+        showAlert("storeLockAlert", `تعذر الوصول للكاميرا: ${err?.message || "تحقق من إذن الكاميرا وفتح الموقع عبر HTTPS"}`, true);
       }
     };
 
@@ -761,6 +810,7 @@
         showAlert("storeLockAlert", "بطاقة/رمز المدير غير صحيحة.", true);
         return;
       }
+      scanCompleted = true;
       window.stopCardCameraScan();
       clearAlert("storeLockAlert");
       unlocked = true;
@@ -775,6 +825,7 @@
       if (!hasRegisteredManagers()) return;
       unlocked = false;
       activeManager = "";
+      scanCompleted = false;
       syncAccess();
     };
 
