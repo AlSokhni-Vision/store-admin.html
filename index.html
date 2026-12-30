@@ -224,7 +224,7 @@
 
     <header class="topbar">
       <div class="brand-row">
-        <img src="./logo.jpg" alt="AlSokhni.Vision" onerror="this.style.display='none'" />
+        <img src="./logo.png" alt="AlSokhni.Vision" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./logo.jpg';}else{this.style.display='none';}" />
         <div>
           <div style="font-weight:900; font-size:15px; color:var(--gold-light);">AlSokhni.Vision — إدارة المتجر الإلكتروني</div>
           <div style="font-size:11.5px; color:var(--muted);">متابعة عرض المتجر وطلبات الواتساب دون خصم تلقائي من المخزون</div>
@@ -237,7 +237,6 @@
       </div>
     </header>
 
-    <!-- بطاقة الدخول -->
     <div id="storeLockCard" class="panel" style="max-width:480px; margin:0 auto 16px;">
       <h3 style="margin:0 0 8px; color:var(--gold-light);">🔐 دخول إدارة المتجر</h3>
       <p style="margin:0 0 12px; font-size:12.5px; color:var(--muted);">
@@ -250,7 +249,6 @@
       <div id="storeLockAlert" class="alert-box"></div>
     </div>
 
-    <!-- مساحة عمل إدارة المتجر -->
     <section id="storeWorkspace" style="display:none;">
       <div class="note-box">
         ℹ️ <strong>قاعدة التشغيل المعتمدة:</strong> طلبات المتجر التي تتحول إلى واتساب لا تخصم أي كمية من المخزون ولا تُنشئ فاتورة تلقائياً؛ عند تأكيد الطلب مع الزبون يتم إدخاله عبر <strong>الكاشير</strong> كعملية بيع عادية داخل المحل.
@@ -284,13 +282,12 @@
       </div>
 
       <div class="grid-main">
-        <!-- العمود الأيمن: إعدادات المتجر والواتساب + منتجات المتجر -->
         <div>
           <div class="panel">
             <h3 style="margin:0 0 10px; font-size:14px; color:var(--gold-light);">📲 إعدادات المتجر والواتساب</h3>
             <div class="row-flex" style="margin-bottom:8px;">
               <input id="storeNameInput" type="text" placeholder="اسم المتجر" style="flex:1; min-width:160px;" />
-              <input id="storeWhatsappInput" type="text" placeholder="رقم الواتساب (مثال: 963900000000)" style="flex:1; min-width:180px;" />
+              <input id="storeWhatsappInput" type="text" placeholder="رقم أو يوزر الواتساب (مثال: 963900000000 أو @AlSokhni.Vision)" style="flex:1; min-width:180px;" />
             </div>
             <div class="row-flex" style="margin-bottom:8px;">
               <input id="storeCurrencyLabelInput" type="text" placeholder="رمز العملة للعرض (مثال: USD)" style="width:150px;" />
@@ -310,7 +307,7 @@
               <input id="storeProdSearchInput" type="text" placeholder="بحث باسم أو باركود..." style="width:170px; padding:6px 9px;" oninput="window.renderStoreCatalog()" />
             </div>
             <p style="margin:0 0 10px; font-size:11.5px; color:var(--muted);">
-              الرصيد وسعر البيع يُقرآن من المخزون، ويمكنك من هنا إظهار المنتج أو إخفاؤه في المتجر وتحديد تصنيف وصورة وملحوظة عرض له.
+              الرصيد وسعر البيع يُقرآن من المخزون، ويمكنك من هنا إظهار المنتج أو إخفاؤه في المتجر وتحديد تصنيف وصورة وملحوظة عرض له. (الأصناف التي رصيدها 3 قطع أو أقل تظهر كغير متوفرة في المتجر).
             </p>
 
             <div class="panel" style="background:var(--soft); padding:10px; margin-bottom:10px;">
@@ -350,7 +347,6 @@
           </div>
         </div>
 
-        <!-- العمود الأيسر: تسجيل ومتابعة طلبات المتجر لتمريرها للكاشير -->
         <div>
           <div class="panel">
             <h3 style="margin:0 0 8px; font-size:14px; color:var(--gold-light);">📝 تسجيل طلب وارد للمتابعة (دون خصم مخزون)</h3>
@@ -399,11 +395,20 @@
   </div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
     import {
       getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot
-    } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
-    import { firebaseConfig } from "./config.js";
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBs79MKDzfM3RlNPO5gHzpoFIyjWsoAyOE",
+      authDomain: "alsokhni-vision-6d2eb.firebaseapp.com",
+      projectId: "alsokhni-vision-6d2eb",
+      storageBucket: "alsokhni-vision-6d2eb.firebasestorage.app",
+      messagingSenderId: "406191230218",
+      appId: "1:406191230218:web:7f5c3e492cbc2ca5dafef3",
+      measurementId: "G-H31M856ZCS"
+    };
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
@@ -414,6 +419,7 @@
     let storeOrders = [];
     let unlocked = false;
     let activeManager = "";
+    let managersLoaded = false;
 
     let storeSettings = {
       storeName: "AlSokhni.Vision Store",
@@ -423,8 +429,12 @@
       introMessage: "مرحباً، أود تأكيد الطلب التالي من المتجر:"
     };
 
+    function getManagerCode(m) {
+      return String(m.cardCode ?? m.card ?? m.code ?? m.pin ?? "").trim();
+    }
+
     function hasRegisteredManagers() {
-      return managers.some((m) => String(m.cardCode || "").trim() !== "" && m.active !== false);
+      return managers.some((m) => getManagerCode(m) !== "" && m.active !== false);
     }
 
     function authorizeManager(code) {
@@ -433,8 +443,8 @@
       }
       const clean = String(code || "").trim();
       if (!clean) return { ok: false, name: "" };
-      const found = managers.find((m) => String(m.cardCode || "").trim() === clean && m.active !== false);
-      return found ? { ok: true, name: found.name || found.cardCode } : { ok: false, name: "" };
+      const found = managers.find((m) => getManagerCode(m) === clean && m.active !== false);
+      return found ? { ok: true, name: found.name || getManagerCode(found) } : { ok: false, name: "" };
     }
 
     function syncAccess() {
@@ -459,6 +469,13 @@
         }
       }
     }
+
+    syncAccess();
+    setTimeout(() => {
+      if (!managersLoaded && !hasRegisteredManagers()) {
+        syncAccess();
+      }
+    }, 1200);
 
     window.unlockStoreAdmin = function () {
       if (!hasRegisteredManagers()) {
@@ -514,7 +531,7 @@
 
     function refreshSettingsForm() {
       document.getElementById("storeNameInput").value = storeSettings.storeName || "";
-      document.getElementById("storeWhatsappInput").value = storeSettings.whatsappNumber || "";
+      document.getElementById("storeWhatsappInput").value = storeSettings.whatsappNumber || storeSettings.whatsappUsername || "";
       document.getElementById("storeCurrencyLabelInput").value = storeSettings.currencyLabel || "USD";
       document.getElementById("storeActiveSelect").value = storeSettings.isOpen !== false ? "true" : "false";
       document.getElementById("storeIntroMsgInput").value = storeSettings.introMessage || "";
@@ -523,7 +540,8 @@
     window.saveStoreSettings = async function () {
       if (!unlocked) return;
       const storeName = (document.getElementById("storeNameInput").value || "AlSokhni.Vision Store").trim();
-      const whatsappNumber = (document.getElementById("storeWhatsappInput").value || "").replace(/[^\d]/g, "");
+      const rawWa = (document.getElementById("storeWhatsappInput").value || "").trim();
+      const whatsappNumber = rawWa.replace(/[^\d@A-Za-z._-]/g, "");
       const currencyLabel = (document.getElementById("storeCurrencyLabelInput").value || "USD").trim();
       const isOpen = document.getElementById("storeActiveSelect").value === "true";
       const introMessage = (document.getElementById("storeIntroMsgInput").value || "").trim();
@@ -537,6 +555,13 @@
           introMessage,
           updatedAt: new Date().toISOString()
         }, { merge: true });
+
+        await setDoc(doc(db, "store_settings", "main"), {
+          whatsappUsername: whatsappNumber.startsWith("@") ? whatsappNumber : (whatsappNumber ? `@${whatsappNumber}` : "@AlSokhni.Vision"),
+          whatsappNumber,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+
         showAlert("storeSettingsAlert", "تم حفظ إعدادات المتجر والواتساب بنجاح.", false);
       } catch (err) {
         showAlert("storeSettingsAlert", `تعذر الحفظ: ${err.message}`, true);
@@ -544,7 +569,8 @@
     };
 
     window.openWhatsAppDirect = function () {
-      const cleanPhone = String(storeSettings.whatsappNumber || "").replace(/[^\d]/g, "");
+      const raw = String(storeSettings.whatsappNumber || "").trim();
+      const cleanPhone = raw.replace(/[^\d]/g, "");
       const text = encodeURIComponent(storeSettings.introMessage || "مرحباً");
       const url = cleanPhone
         ? `https://wa.me/${cleanPhone}?text=${text}`
@@ -566,10 +592,25 @@
 
     window.toggleCatalogVisibility = async function (prodId) {
       if (!unlocked) return;
-      const currentVisible = (catalogMeta[prodId]?.visible) !== false;
+      const p = products.find((x) => x.id === prodId) || {};
+      const meta = catalogMeta[prodId] || {};
+      const currentVisible = meta.visible !== false;
+      const nextVisible = !currentVisible;
       try {
         await setDoc(doc(db, "store_catalog", prodId), {
-          visible: !currentVisible,
+          visible: nextVisible,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+
+        await setDoc(doc(db, "store_products", prodId), {
+          name: p.name || "",
+          barcode: p.barcode || "",
+          price: Number(p.sellPrice ?? p.price ?? 0),
+          stock: Number(p.stock ?? p.qty ?? 0),
+          category: meta.category || "عام",
+          description: meta.note || "",
+          imageUrl: meta.imageUrl || "./logo.jpg",
+          activeInStore: nextVisible,
           updatedAt: new Date().toISOString()
         }, { merge: true });
       } catch (err) {
@@ -584,6 +625,7 @@
         showAlert("storeGlobalAlert", "اختر منتجاً أولاً من الجدول بالأسفل.", true);
         return;
       }
+      const p = products.find((x) => x.id === prodId) || {};
       const category = document.getElementById("editCatalogCategory").value.trim();
       const visible = document.getElementById("editCatalogVisible").value === "true";
       const imageUrl = document.getElementById("editCatalogImage").value.trim();
@@ -597,6 +639,19 @@
           note,
           updatedAt: new Date().toISOString()
         }, { merge: true });
+
+        await setDoc(doc(db, "store_products", prodId), {
+          name: p.name || "",
+          barcode: p.barcode || "",
+          price: Number(p.sellPrice ?? p.price ?? 0),
+          stock: Number(p.stock ?? p.qty ?? 0),
+          category: category || "عام",
+          description: note || "",
+          imageUrl: imageUrl || "./logo.jpg",
+          activeInStore: visible,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+
         showAlert("storeGlobalAlert", "تم حفظ إعدادات المنتج في المتجر دون تعديل رصيد المخزون.", false);
       } catch (err) {
         showAlert("storeGlobalAlert", `تعذر الحفظ: ${err.message}`, true);
@@ -686,7 +741,7 @@
         const meta = catalogMeta[p.id] || {};
         const isVisible = meta.visible !== false;
         const sellPrice = Number(p.sellPrice ?? p.price ?? 0);
-        const qty = Number(p.qty || 0);
+        const qty = Number(p.stock ?? p.qty ?? 0);
         const badge = isVisible
           ? `<span class="badge-ok">ظاهر</span>`
           : `<span class="badge-off">مخفي</span>`;
@@ -757,12 +812,16 @@
       refreshSettingsForm();
       window.renderStoreCatalog();
       window.renderStoreOrders();
+    }, (err) => {
+      showAlert("storeGlobalAlert", `خطأ في قراءة إعدادات المتجر: ${err.message}`, true);
     });
 
     onSnapshot(collection(db, "accounting_products"), (snap) => {
       products = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       window.renderStoreCatalog();
       renderStats();
+    }, (err) => {
+      showAlert("storeGlobalAlert", `خطأ في قراءة الأصناف: ${err.message}`, true);
     });
 
     onSnapshot(collection(db, "store_catalog"), (snap) => {
@@ -771,10 +830,16 @@
       catalogMeta = next;
       window.renderStoreCatalog();
       renderStats();
+    }, (err) => {
+      showAlert("storeGlobalAlert", `خطأ في قراءة كتالوج المتجر: ${err.message}`, true);
     });
 
     onSnapshot(collection(db, "staff_managers"), (snap) => {
+      managersLoaded = true;
       managers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      syncAccess();
+    }, (_) => {
+      managersLoaded = true;
       syncAccess();
     });
 
@@ -782,6 +847,8 @@
       storeOrders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       window.renderStoreOrders();
       renderStats();
+    }, (err) => {
+      showAlert("storeGlobalAlert", `خطأ في قراءة طلبات المتجر: ${err.message}`, true);
     });
   </script>
 </body>
