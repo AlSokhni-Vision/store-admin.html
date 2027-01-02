@@ -298,7 +298,7 @@
               <input id="storeWhatsappInput" type="text" placeholder="رقم أو يوزر الواتساب (مثال: 963932683576)" style="flex:1; min-width:180px;" />
             </div>
             <div class="row-flex" style="margin-bottom:8px;">
-              <input id="storeCurrencyLabelInput" type="text" placeholder="رمز العملة للعرض (مثال: USD)" style="width:150px;" />
+              <input id="storeCurrencyLabelInput" type="text" placeholder="رمز العملة للعرض (مثال: ل.س)" style="width:150px;" />
               <select id="storeActiveSelect" style="width:160px;">
                 <option value="true">المتجر مفتوح للطلبات</option>
                 <option value="false">المتجر متوقف مؤقتاً</option>
@@ -379,7 +379,7 @@
             </p>
             <div class="row-flex" style="margin-bottom:6px;">
               <input id="orderCustomerInput" type="text" placeholder="اسم العميل / الهاتف (اختياري)" style="flex:1; min-width:150px;" />
-              <input id="orderTotalInput" type="number" step="0.01" min="0" placeholder="إجمالي الطلب التقريبي" style="width:145px;" />
+              <input id="orderTotalInput" type="number" step="any" min="0" placeholder="إجمالي الطلب التقريبي" style="width:145px;" />
             </div>
             <textarea id="orderSummaryInput" placeholder="اكتب الأصناف والكميات المطلوبة (مثال: منتج أ × 2، منتج ب × 1)..." style="width:100%; margin-bottom:8px;"></textarea>
             <div class="row-flex">
@@ -447,7 +447,7 @@
     let storeSettings = {
       storeName: "AlSokhni.Vision Store",
       whatsappNumber: "",
-      currencyLabel: "USD",
+      currencyLabel: "ل.س",
       isOpen: true,
       introMessage: "مرحباً، أود تأكيد الطلب التالي من المتجر:"
     };
@@ -476,7 +476,9 @@
 
     function fmtMoney(val) {
       const n = Number(val || 0);
-      return `${n.toFixed(2)} ${storeSettings.currencyLabel || "USD"}`;
+      const formatted = Number.isInteger(n) ? String(n) : String(n);
+      const curr = storeSettings.currencyLabel ? ` ${storeSettings.currencyLabel}` : "";
+      return `${formatted}${curr}`;
     }
 
     function formatNow() {
@@ -488,7 +490,7 @@
     function refreshSettingsForm() {
       document.getElementById("storeNameInput").value = storeSettings.storeName || "";
       document.getElementById("storeWhatsappInput").value = storeSettings.whatsappNumber || storeSettings.whatsappUsername || "";
-      document.getElementById("storeCurrencyLabelInput").value = storeSettings.currencyLabel || "USD";
+      document.getElementById("storeCurrencyLabelInput").value = storeSettings.currencyLabel || "ل.س";
       document.getElementById("storeActiveSelect").value = storeSettings.isOpen !== false ? "true" : "false";
       document.getElementById("storeIntroMsgInput").value = storeSettings.introMessage || "";
     }
@@ -605,7 +607,7 @@
       const storeName = (document.getElementById("storeNameInput").value || "AlSokhni.Vision Store").trim();
       const rawWa = (document.getElementById("storeWhatsappInput").value || "").trim();
       const whatsappNumber = rawWa.replace(/[^\d@A-Za-z._-]/g, "");
-      const currencyLabel = (document.getElementById("storeCurrencyLabelInput").value || "USD").trim();
+      const currencyLabel = (document.getElementById("storeCurrencyLabelInput").value || "ل.س").trim();
       const isOpen = document.getElementById("storeActiveSelect").value === "true";
       const introMessage = (document.getElementById("storeIntroMsgInput").value || "").trim();
       const waHandle = whatsappNumber.startsWith("@")
