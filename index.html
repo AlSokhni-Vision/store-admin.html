@@ -259,7 +259,7 @@
 
     <section id="storeWorkspace">
       <div class="note-box">
-        ℹ️ <strong>قاعدة التشغيل المعتمدة:</strong> طلبات المتجر التي تتحول إلى واتساب لا تخصم أي كمية من المخزون ولا تُنشئ فاتورة تلقائياً؛ عند تأكيد الطلب مع الزبون يتم إدخاله عبر <strong>الكاشير</strong> كعملية بيع عادية داخل المحل.
+        ℹ️ <strong>قاعدة التشغيل المعتمدة:</strong> طلبات المتجر التي تتحول إلى واتساب لا تخصم أي كمية من المخزون ولا تُنشئ فاتورة تلقائياً؛ عند تأكيد الطلب مع الزبون يتم إدخاله عبر <strong>الكاشير</strong> كعملية بيع عادية داخل المحل. كما يرتبط كل منتج بـ <strong>الباركود</strong> لضمان الدقة وتسمح الإدارة بتحديد اسم عرض واضح للعميل في المتجر.
       </div>
 
       <div class="panel">
@@ -315,7 +315,7 @@
               <input id="storeProdSearchInput" type="text" placeholder="بحث باسم أو باركود..." style="width:170px; padding:6px 9px;" oninput="window.renderStoreCatalog()" />
             </div>
             <p style="margin:0 0 10px; font-size:11.5px; color:var(--muted);">
-              الرصيد وسعر البيع يُقرآن من المخزون، ويمكنك من هنا إظهار المنتج أو إخفاؤه في المتجر وتحديد تصنيف ورفع صورة من الجهاز وملحوظة عرض له. (الأصناف التي رصيدها 3 قطع أو أقل تظهر كغير متوفرة في المتجر).
+              الرصيد وسعر البيع يُقرآن من المخزون عبر الباركود، ويمكنك من هنا تحديد اسم عرض للمتجر، إظهار المنتج أو إخفاؤه، وتحديد تصنيف ورفع صورة من الجهاز ووصف للعميل. (الأصناف التي رصيدها 3 قطع أو أقل تظهر كغير متوفرة في المتجر).
             </p>
 
             <div class="panel" style="background:var(--soft); padding:10px; margin-bottom:10px;">
@@ -324,9 +324,12 @@
               </div>
               <div class="row-flex" style="margin-bottom:6px;">
                 <input id="editCatalogProdId" type="hidden" />
+                <input id="editCatalogBarcode" type="hidden" />
+                <input id="editCatalogAccountingName" type="hidden" />
                 <input id="editCatalogImage" type="hidden" />
                 <input id="editCatalogProdName" type="text" placeholder="اختر منتجاً من الجدول بالأسفل" readonly style="flex:1.4; min-width:150px; opacity:0.85;" />
-                <input id="editCatalogCategory" type="text" placeholder="التصنيف (مثال: عروض، إكسسوارات...)" style="flex:1; min-width:130px;" />
+                <input id="editCatalogStoreTitle" type="text" placeholder="اسم المنتج في المتجر (اختياري؛ الافتراضي اسم المحاسبة)" style="flex:1.4; min-width:170px;" />
+                <input id="editCatalogCategory" type="text" placeholder="التصنيف (مثال: كاميرات، عروض...)" style="flex:1; min-width:130px;" />
                 <select id="editCatalogVisible" style="width:130px;">
                   <option value="true">ظاهر في المتجر</option>
                   <option value="false">مخفي عن المتجر</option>
@@ -345,7 +348,7 @@
               </div>
 
               <div class="row-flex" style="margin-bottom:6px;">
-                <input id="editCatalogNote" type="text" placeholder="وصف مختصر للعميل (اختياري)" style="flex:1; min-width:160px;" />
+                <textarea id="editCatalogNote" placeholder="وصف المنتج للعميل في صفحة المنتج (اختياري)" style="flex:1; min-width:160px;"></textarea>
               </div>
               <button type="button" id="saveCatalogItemBtn" class="btn btn-ok" onclick="window.saveCatalogItem()">💾 حفظ إعداد المنتج في المتجر</button>
               <div id="catalogItemAlert" class="alert-box"></div>
@@ -550,6 +553,15 @@
       }
     };
 
+    function resolveStoreDisplayName(p, meta, explicitStoreTitle) {
+      const customTitle = explicitStoreTitle !== undefined
+        ? String(explicitStoreTitle || "").trim()
+        : String(meta?.storeName || meta?.storeTitle || "").trim();
+      if (customTitle) return customTitle;
+      const baseName = String(p?.name || meta?.accountingName || meta?.name || "").trim();
+      return baseName;
+    }
+
     function buildStoreProductPayload(prodId, p, meta, overrides = {}) {
       const stock = Number(p?.stock ?? p?.qty ?? meta?.stock ?? 0);
       const price = Number(p?.sellPrice ?? p?.price ?? meta?.price ?? 0);
@@ -557,11 +569,20 @@
       const category = overrides.category !== undefined ? overrides.category : (meta?.category || "عام");
       const imageUrl = overrides.imageUrl !== undefined ? overrides.imageUrl : (meta?.imageUrl || "./logo.jpg");
       const note = overrides.note !== undefined ? overrides.note : (meta?.note ?? meta?.description ?? "");
+      const accountingName = String(p?.name || meta?.accountingName || meta?.name || "").trim();
+      const barcode = String(p?.barcode || meta?.barcode || "").trim();
+      const customStoreTitle = overrides.storeTitle !== undefined
+        ? String(overrides.storeTitle || "").trim()
+        : String(meta?.storeName || meta?.storeTitle || "").trim();
+      const displayName = customStoreTitle || accountingName;
 
       return {
         productId: prodId,
-        name: p?.name || meta?.name || "",
-        barcode: p?.barcode || meta?.barcode || "",
+        barcode,
+        accountingName,
+        storeTitle: customStoreTitle,
+        storeName: customStoreTitle,
+        name: displayName,
         price,
         stock,
         inStock: stock > 3,
@@ -631,7 +652,10 @@
       if (!p) return;
       const meta = catalogMeta[prodId] || {};
       document.getElementById("editCatalogProdId").value = prodId;
+      document.getElementById("editCatalogBarcode").value = p.barcode || meta.barcode || "";
+      document.getElementById("editCatalogAccountingName").value = p.name || meta.accountingName || "";
       document.getElementById("editCatalogProdName").value = `${p.name} (${p.barcode || prodId})`;
+      document.getElementById("editCatalogStoreTitle").value = meta.storeTitle || meta.storeName || "";
       document.getElementById("editCatalogCategory").value = meta.category || "";
       document.getElementById("editCatalogVisible").value = meta.visible !== false ? "true" : "false";
       document.getElementById("editCatalogImageFile").value = "";
@@ -677,11 +701,13 @@
 
       const p = products.find((x) => x.id === prodId) || {};
       const meta = catalogMeta[prodId] || {};
+      const storeTitle = document.getElementById("editCatalogStoreTitle").value.trim();
       const category = document.getElementById("editCatalogCategory").value.trim();
       const visible = document.getElementById("editCatalogVisible").value === "true";
       const imageUrl = document.getElementById("editCatalogImage").value.trim() || "./logo.jpg";
       const note = document.getElementById("editCatalogNote").value.trim();
       const payload = buildStoreProductPayload(prodId, p, meta, {
+        storeTitle,
         category,
         visible,
         imageUrl,
@@ -796,7 +822,10 @@
 
       const filtered = products.filter((p) => {
         if (!q) return true;
-        return String(p.name || "").toLowerCase().includes(q) || String(p.barcode || "").toLowerCase().includes(q);
+        const storeTitle = String(catalogMeta[p.id]?.storeTitle || catalogMeta[p.id]?.storeName || "").toLowerCase();
+        return String(p.name || "").toLowerCase().includes(q)
+          || storeTitle.includes(q)
+          || String(p.barcode || "").toLowerCase().includes(q);
       });
 
       tbody.innerHTML = filtered.map((p) => {
@@ -804,6 +833,7 @@
         const isVisible = meta.visible !== false;
         const sellPrice = Number(p.sellPrice ?? p.price ?? 0);
         const qty = Number(p.stock ?? p.qty ?? 0);
+        const displayName = resolveStoreDisplayName(p, meta);
 
         let badge = `<span class="badge-ok">ظاهر ومتوفر</span>`;
         if (!isVisible) badge = `<span class="badge-off">مخفي</span>`;
@@ -813,10 +843,10 @@
           <tr>
             <td>
               <div style="display:flex; align-items:center; gap:8px;">
-                <img src="${meta.imageUrl || "./logo.jpg"}" alt="${p.name || ""}" style="width:36px; height:36px; border-radius:8px; object-fit:cover; border:1px solid var(--border);" onerror="this.src='./logo.jpg'" />
+                <img src="${meta.imageUrl || "./logo.jpg"}" alt="${displayName || p.name || ""}" style="width:36px; height:36px; border-radius:8px; object-fit:cover; border:1px solid var(--border);" onerror="this.src='./logo.jpg'" />
                 <div>
-                  <div style="font-weight:800;">${p.name}</div>
-                  <div style="font-size:11px; color:var(--muted);">${p.barcode || "-"} ${meta.category ? `• ${meta.category}` : ""}</div>
+                  <div style="font-weight:800;">${displayName || p.name}</div>
+                  <div style="font-size:11px; color:var(--muted);">محاسبة: ${p.name} • باركود: ${p.barcode || "-"} ${meta.category ? `• ${meta.category}` : ""}</div>
                 </div>
               </div>
             </td>
