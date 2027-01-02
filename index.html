@@ -131,24 +131,6 @@
       border: 1px solid rgba(34, 197, 94, 0.4);
     }
 
-    .cam-box {
-      display: none;
-      margin-top: 10px;
-      background: var(--soft);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px;
-    }
-    .cam-box.show { display: block; }
-    .cam-video {
-      width: 100%;
-      max-height: 240px;
-      border-radius: 10px;
-      background: #000;
-      object-fit: cover;
-      display: block;
-    }
-
     .img-upload-row {
       display: flex;
       gap: 10px;
@@ -272,42 +254,17 @@
 
       <div class="row-flex">
         <a href="./index.html" class="btn btn-soft">🧾 الانتقال للكاشير والمحاسبة</a>
-        <button type="button" id="lockStoreAdminBtn" class="btn btn-danger" style="display:none;" onclick="window.lockStoreAdmin()">قفل الإدارة</button>
       </div>
     </header>
 
-    <div id="storeLockCard" class="panel" style="max-width:500px; margin:0 auto 16px;">
-      <h3 style="margin:0 0 8px; color:var(--gold-light);">🔐 دخول إدارة المتجر</h3>
-      <p style="margin:0 0 12px; font-size:12.5px; color:var(--muted);">
-        أدخل بطاقة/رمز المدير أو امسح باركود البطاقة بالكاميرا للوصول إلى إدارة المتجر. (إذا لم يكن هناك أي مدير مسجّل بعد في المحاسبة، يفتح القسم تلقائياً).
-      </p>
-      <div class="row-flex">
-        <input id="storeAuthCardInput" type="password" placeholder="بطاقة / رمز المدير" style="flex:1; min-width:160px;" onkeydown="if(event.key==='Enter') window.unlockStoreAdmin()" />
-        <button type="button" id="scanCardCamBtn" class="btn btn-soft" onclick="window.startCardCameraScan()">📷 مسح بالكاميرا</button>
-        <button type="button" class="btn btn-gold" onclick="window.unlockStoreAdmin()">دخول</button>
-      </div>
-
-      <div id="cardCameraBox" class="cam-box">
-        <video id="cardCameraVideo" class="cam-video" playsinline muted autoplay></video>
-        <div id="cardCameraStatus" style="font-size:11.5px; color:var(--muted); margin-top:8px;">
-          وجّه الكاميرا نحو باركود بطاقة المدير لقراءته تلقائياً.
-        </div>
-        <div class="row-flex" style="margin-top:8px;">
-          <button type="button" class="btn btn-danger" onclick="window.stopCardCameraScan()">إيقاف الكاميرا</button>
-        </div>
-      </div>
-
-      <div id="storeLockAlert" class="alert-box"></div>
-    </div>
-
-    <section id="storeWorkspace" style="display:none;">
+    <section id="storeWorkspace">
       <div class="note-box">
         ℹ️ <strong>قاعدة التشغيل المعتمدة:</strong> طلبات المتجر التي تتحول إلى واتساب لا تخصم أي كمية من المخزون ولا تُنشئ فاتورة تلقائياً؛ عند تأكيد الطلب مع الزبون يتم إدخاله عبر <strong>الكاشير</strong> كعملية بيع عادية داخل المحل.
       </div>
 
       <div class="panel">
         <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
-          <strong id="storeManagerBadge" style="color:#86efac; font-size:12.5px;">إدارة المتجر نشطة</strong>
+          <strong style="color:#86efac; font-size:12.5px;">إدارة المتجر مفتوحة</strong>
           <span style="font-size:11.5px; color:var(--muted);">متصل بـ Firebase Firestore</span>
         </div>
 
@@ -477,24 +434,12 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    const SESSION_AUTH_KEY = "alsokhni_store_admin_session_v1";
-
     let products = [];
     let catalogMeta = {};
-    let managers = [];
     let storeOrders = [];
-    let unlocked = false;
-    let activeManager = "";
-    let managersLoaded = false;
     let isSavingSettings = false;
     let isSavingCatalog = false;
     let isSavingOrder = false;
-
-    let cardCameraStream = null;
-    let cardScanLoopId = null;
-    let zxingReader = null;
-    let scanCompleted = false;
-    let lastRejectedScan = "";
 
     let storeSettings = {
       storeName: "AlSokhni.Vision Store",
@@ -502,331 +447,6 @@
       currencyLabel: "USD",
       isOpen: true,
       introMessage: "مرحباً، أود تأكيد الطلب التالي من المتجر:"
-    };
-
-    function readSessionAuth() {
-      try {
-        const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
-        if (!raw) return null;
-        return JSON.parse(raw);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function writeSessionAuth(managerName, code) {
-      try {
-        sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify({
-          unlocked: true,
-          managerName: managerName || "مدير",
-          code: String(code || "").trim()
-        }));
-      } catch (_) {}
-    }
-
-    function clearSessionAuth() {
-      try {
-        sessionStorage.removeItem(SESSION_AUTH_KEY);
-      } catch (_) {}
-    }
-
-    function getManagerCode(m) {
-      return String(m.cardCode ?? m.card ?? m.code ?? m.pin ?? "").trim();
-    }
-
-    function hasRegisteredManagers() {
-      return managers.some((m) => getManagerCode(m) !== "" && m.active !== false);
-    }
-
-    function authorizeManager(code) {
-      if (!hasRegisteredManagers()) {
-        return { ok: true, name: "إعداد أولي (بدون مدير)" };
-      }
-      const clean = String(code || "").trim();
-      if (!clean) return { ok: false, name: "" };
-      const found = managers.find((m) => getManagerCode(m) === clean && m.active !== false);
-      return found ? { ok: true, name: found.name || getManagerCode(found) } : { ok: false, name: "" };
-    }
-
-    function restoreSessionIfValid() {
-      if (!hasRegisteredManagers()) return false;
-      const saved = readSessionAuth();
-      if (!saved || !saved.unlocked) return false;
-      const auth = authorizeManager(saved.code);
-      if (auth.ok) {
-        unlocked = true;
-        activeManager = auth.name || saved.managerName || "مدير";
-        return true;
-      }
-      clearSessionAuth();
-      return false;
-    }
-
-    function syncAccess() {
-      const lockCard = document.getElementById("storeLockCard");
-      const workspace = document.getElementById("storeWorkspace");
-      const lockBtn = document.getElementById("lockStoreAdminBtn");
-      const badge = document.getElementById("storeManagerBadge");
-
-      if (!hasRegisteredManagers()) {
-        window.stopCardCameraScan();
-        unlocked = true;
-        activeManager = "إعداد أولي";
-        lockCard.style.display = "none";
-        workspace.style.display = "block";
-        lockBtn.style.display = "none";
-        badge.textContent = "لا يوجد مدير مسجّل بعد — الدخول مفتوح مؤقتاً";
-      } else {
-        if (!unlocked) {
-          restoreSessionIfValid();
-        }
-        lockCard.style.display = unlocked ? "none" : "block";
-        workspace.style.display = unlocked ? "block" : "none";
-        lockBtn.style.display = unlocked ? "inline-flex" : "none";
-        if (unlocked) {
-          window.stopCardCameraScan();
-          badge.textContent = `مدير الجلسة: ${activeManager}`;
-        }
-      }
-    }
-
-    restoreSessionIfValid();
-    syncAccess();
-    setTimeout(() => {
-      if (!managersLoaded && !hasRegisteredManagers()) {
-        syncAccess();
-      }
-    }, 1200);
-
-    function playScanBeep() {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(1600, ctx.currentTime);
-        gain.gain.setValueAtTime(0.18, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.13);
-      } catch (_) {}
-    }
-
-    function applyScannedCardCode(rawCode) {
-      if (scanCompleted) return true;
-      const clean = String(rawCode || "").trim();
-      if (!clean) return false;
-
-      const input = document.getElementById("storeAuthCardInput");
-      input.value = clean;
-
-      const auth = authorizeManager(clean);
-      if (auth.ok) {
-        scanCompleted = true;
-        playScanBeep();
-        window.stopCardCameraScan();
-        clearAlert("storeLockAlert");
-        unlocked = true;
-        activeManager = auth.name;
-        writeSessionAuth(auth.name, clean);
-        input.value = "";
-        syncAccess();
-        return true;
-      }
-
-      if (clean !== lastRejectedScan) {
-        lastRejectedScan = clean;
-        showAlert("storeLockAlert", `تمت قراءة الرمز (${clean}) ولكن لم يطابق بطاقة مدير فعّالة.`, true);
-      }
-      return false;
-    }
-
-    window.stopCardCameraScan = function () {
-      if (cardScanLoopId) {
-        cancelAnimationFrame(cardScanLoopId);
-        cardScanLoopId = null;
-      }
-      if (zxingReader) {
-        try {
-          zxingReader.reset();
-        } catch (_) {}
-      }
-      if (cardCameraStream) {
-        try {
-          cardCameraStream.getTracks().forEach((t) => t.stop());
-        } catch (_) {}
-        cardCameraStream = null;
-      }
-      const video = document.getElementById("cardCameraVideo");
-      if (video) {
-        try {
-          video.pause();
-          video.srcObject = null;
-        } catch (_) {}
-      }
-      const box = document.getElementById("cardCameraBox");
-      if (box) box.classList.remove("show");
-    };
-
-    async function ensureZxingLibrary() {
-      if (zxingReader) return zxingReader;
-      try {
-        const mod = await import("https://esm.sh/@zxing/library@0.21.3");
-        if (mod && mod.BrowserMultiFormatReader) {
-          zxingReader = new mod.BrowserMultiFormatReader();
-          return zxingReader;
-        }
-      } catch (_) {}
-      return null;
-    }
-
-    async function detectFrameCode(video, nativeDetector, reader, canvas, ctx) {
-      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return "";
-
-      if (nativeDetector) {
-        try {
-          const results = await nativeDetector.detect(video);
-          if (Array.isArray(results) && results.length > 0 && results[0].rawValue) {
-            return String(results[0].rawValue).trim();
-          }
-        } catch (_) {}
-      }
-
-      if (reader && canvas && ctx) {
-        try {
-          canvas.width = 640;
-          canvas.height = 480;
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-          const res = await reader.decodeFromImageUrl(dataUrl);
-          const txt = res && typeof res.getText === "function" ? String(res.getText()).trim() : "";
-          if (txt) return txt;
-        } catch (_) {}
-      }
-
-      return "";
-    }
-
-    window.startCardCameraScan = async function () {
-      const box = document.getElementById("cardCameraBox");
-      const video = document.getElementById("cardCameraVideo");
-      const statusEl = document.getElementById("cardCameraStatus");
-
-      scanCompleted = false;
-      lastRejectedScan = "";
-      clearAlert("storeLockAlert");
-
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showAlert("storeLockAlert", "الكاميرا غير مدعومة في هذا المتصفح أو تتطلب فتح الصفحة عبر HTTPS.", true);
-        return;
-      }
-
-      window.stopCardCameraScan();
-      box.classList.add("show");
-      statusEl.textContent = "جاري تشغيل الكاميرا...";
-
-      try {
-        try {
-          cardCameraStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: "environment" } },
-            audio: false
-          });
-        } catch (_) {
-          cardCameraStream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false
-          });
-        }
-
-        video.srcObject = cardCameraStream;
-        await video.play();
-
-        let nativeDetector = null;
-        if (typeof window.BarcodeDetector === "function") {
-          try {
-            nativeDetector = new window.BarcodeDetector({
-              formats: ["qr_code", "code_128", "code_39", "code_93", "ean_13", "ean_8", "upc_a", "upc_e", "data_matrix", "codabar", "itf"]
-            });
-          } catch (_) {
-            try {
-              nativeDetector = new window.BarcodeDetector();
-            } catch (__) {
-              nativeDetector = null;
-            }
-          }
-        }
-
-        const reader = await ensureZxingLibrary();
-        if (!nativeDetector && !reader) {
-          statusEl.textContent = "الكاميرا مفتوحة — يمكنك قراءة البطاقة أو كتابة رمز المدير يدوياً والضغط على دخول.";
-          return;
-        }
-
-        statusEl.textContent = "وجّه الكاميرا نحو باركود بطاقة المدير للقراءة التلقائية...";
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-        let busy = false;
-        let lastRun = 0;
-
-        const tick = async (now) => {
-          if (!cardCameraStream || scanCompleted) return;
-          if (!busy && now - lastRun > 220) {
-            busy = true;
-            lastRun = now;
-            try {
-              const codeVal = await detectFrameCode(video, nativeDetector, reader, canvas, ctx);
-              if (codeVal && !scanCompleted) {
-                if (applyScannedCardCode(codeVal)) {
-                  return;
-                }
-              }
-            } catch (_) {}
-            busy = false;
-          }
-          cardScanLoopId = requestAnimationFrame(tick);
-        };
-
-        cardScanLoopId = requestAnimationFrame(tick);
-      } catch (err) {
-        statusEl.textContent = "تعذر تشغيل الكاميرا.";
-        showAlert("storeLockAlert", `تعذر الوصول للكاميرا: ${err?.message || "تحقق من إذن الكاميرا وفتح الموقع عبر HTTPS"}`, true);
-      }
-    };
-
-    window.unlockStoreAdmin = function () {
-      if (!hasRegisteredManagers()) {
-        unlocked = true;
-        activeManager = "إعداد أولي";
-        syncAccess();
-        return;
-      }
-      const code = document.getElementById("storeAuthCardInput").value;
-      const auth = authorizeManager(code);
-      if (!auth.ok) {
-        showAlert("storeLockAlert", "بطاقة/رمز المدير غير صحيحة.", true);
-        return;
-      }
-      scanCompleted = true;
-      window.stopCardCameraScan();
-      clearAlert("storeLockAlert");
-      unlocked = true;
-      activeManager = auth.name;
-      writeSessionAuth(auth.name, code);
-      document.getElementById("storeAuthCardInput").value = "";
-      syncAccess();
-    };
-
-    window.lockStoreAdmin = function () {
-      clearSessionAuth();
-      if (!hasRegisteredManagers()) return;
-      unlocked = false;
-      activeManager = "";
-      scanCompleted = false;
-      syncAccess();
     };
 
     function explainFirestoreError(err) {
@@ -956,7 +576,7 @@
     }
 
     window.saveStoreSettings = async function () {
-      if (!unlocked || isSavingSettings) return;
+      if (isSavingSettings) return;
       isSavingSettings = true;
       const btn = document.getElementById("saveStoreSettingsBtn");
       if (btn) btn.disabled = true;
@@ -1024,7 +644,6 @@
     };
 
     window.toggleCatalogVisibility = async function (prodId) {
-      if (!unlocked) return;
       const p = products.find((x) => x.id === prodId) || {};
       const meta = catalogMeta[prodId] || {};
       const nextVisible = !(meta.visible !== false);
@@ -1045,7 +664,7 @@
     };
 
     window.saveCatalogItem = async function () {
-      if (!unlocked || isSavingCatalog) return;
+      if (isSavingCatalog) return;
       const prodId = document.getElementById("editCatalogProdId").value.trim();
       if (!prodId) {
         showAlert("catalogItemAlert", "اختر منتجاً أولاً من الجدول بالأسفل.", true);
@@ -1087,7 +706,7 @@
     };
 
     window.addStoreOrderLog = async function () {
-      if (!unlocked || isSavingOrder) return;
+      if (isSavingOrder) return;
       const customer = document.getElementById("orderCustomerInput").value.trim();
       const totalApprox = Number(document.getElementById("orderTotalInput").value || 0);
       const summary = document.getElementById("orderSummaryInput").value.trim();
@@ -1124,7 +743,6 @@
     };
 
     window.setOrderStatus = async function (orderId, nextStatus) {
-      if (!unlocked) return;
       try {
         await updateDoc(doc(db, "store_orders", orderId), {
           status: nextStatus,
@@ -1147,7 +765,6 @@
     };
 
     window.deleteStoreOrder = async function (orderId) {
-      if (!unlocked) return;
       try {
         await deleteDoc(doc(db, "store_orders", orderId));
         storeOrders = storeOrders.filter((o) => o.id !== orderId);
@@ -1292,15 +909,6 @@
       renderStats();
     }, (err) => {
       showAlert("storeGlobalAlert", explainFirestoreError(err), true);
-    });
-
-    onSnapshot(collection(db, "staff_managers"), (snap) => {
-      managersLoaded = true;
-      managers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      syncAccess();
-    }, (_) => {
-      managersLoaded = true;
-      syncAccess();
     });
 
     onSnapshot(collection(db, "store_orders"), (snap) => {
